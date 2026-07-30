@@ -2,12 +2,13 @@ import feedparser
 import smtplib
 import datetime
 import re
+import os
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 # --- Configurações ---
 EMAIL_REMETENTE = "rrovnews@gmail.com"
-EMAIL_SENHA = "gnob zaev kbwx pcko"
+EMAIL_SENHA = os.environ.get("GMAIL_SENHA", "gnob zaev kbwx pcko")
 EMAIL_DESTINATARIOS = ["rodrigo.guerrero@sap.com", "rrovguerrero@gmail.com"]
 
 # --- Carteira de investimentos ---

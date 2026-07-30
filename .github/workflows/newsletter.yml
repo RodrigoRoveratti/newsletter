@@ -20,4 +20,6 @@ jobs:
         run: pip install feedparser
 
       - name: Rodar newsletter
+        env:
+          GMAIL_SENHA: ${{ secrets.GMAIL_SENHA }}
         run: python newsletter.py
