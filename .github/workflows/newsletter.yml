@@ -1,0 +1,23 @@
+name: Newsletter Diária
+
+on:
+  schedule:
+    - cron: '0 11 * * *'  # 8h horário de Brasília (11h UTC)
+  workflow_dispatch:       # permite rodar manualmente pelo site
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependências
+        run: pip install feedparser
+
+      - name: Rodar newsletter
+        run: python newsletter.py
