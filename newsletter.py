@@ -11,14 +11,13 @@ EMAIL_REMETENTE = "rrovnews@gmail.com"
 EMAIL_SENHA = os.environ.get("GMAIL_SENHA", "gnob zaev kbwx pcko")
 EMAIL_DESTINATARIOS = ["rodrigo.guerrero@sap.com", "rrovguerrero@gmail.com"]
 
-# --- Carteira de investimentos ---
+# --- Carteira ativa (ativos com posição > 0) ---
 CARTEIRA = [
-    "TOTS3", "PETR4", "BRAP3", "CPFE3", "CSAN3",
-    "BTLG11", "KNHF11", "KDIF11", "KNCA11", "KNIP11",
-    "KNCR11", "XPML11", "BINC11", "JSRE11", "HGBS11",
-    "MSFT34", "NVDC34", "AMZO34", "TSLA34", "GOGL34",
-    "AAPL34", "BSOX39", "BIVB39", "IVVB11", "NASD11",
-    "USTK11", "GOLD11",
+    "BTLG11", "KNHF11", "KDIF11", "KNIP11", "KNCR11",  # FIIs ativos
+    "XPML11", "BINC11", "JSRE11",                        # FIIs ativos
+    "PETR4", "BRAP3", "CPFE3",                           # Ações ativas
+    "MSFT34", "GOGL34", "AMZO34", "BIVB39", "BSOX39",   # BDRs ativos
+    "IVVB11", "NASD11",                                  # ETFs ativos
 ]
 
 NOMES = {
@@ -72,36 +71,35 @@ SINAIS_NEGATIVOS = [
 
 # --- Fontes RSS ---
 FEEDS = {
-    "EUA & Wall Street": [
-        "https://news.google.com/rss/search?q=economia+EUA+Federal+Reserve+Wall+Street+S%26P500&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=Trump+política+econômica+EUA+tarifas+dólar&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml",
-    ],
-    "Economia & Mercados": [
-        "https://news.google.com/rss/search?q=economia+Brasil+PIB+inflação+Selic+câmbio&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=bolsa+ibovespa+mercado+financeiro+brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    "Economia Brasil": [
+        "https://news.google.com/rss/search?q=economia+Brasil+PIB+inflação+Selic+câmbio+Copom&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=ibovespa+bolsa+Brasil+mercado+financeiro+hoje&hl=pt-BR&gl=BR&ceid=BR:pt-419",
         "https://www.infomoney.com.br/feed/",
         "https://feeds.folha.uol.com.br/mercado/rss091.xml",
+        "https://news.google.com/rss/search?q=Banco+Central+Brasil+política+monetária+fiscal&hl=pt-BR&gl=BR&ceid=BR:pt-419",
     ],
-    "Agronegócio & Mineração": [
+    "Ações & FIIs": [
+        "https://news.google.com/rss/search?q=Petrobras+PETR4+resultados+dividendos&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=CPFL+energia+elétrica+ANEEL+tarifas+setor+elétrico+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=Vale+minério+ferro+Bradespar+BRAP3&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=fundos+imobiliários+FII+dividendos+shopping+logística&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=renda+fixa+CRI+CRA+CDI+IPCA+inflação+fundo&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    ],
+    "Agronegócio & Commodities": [
         "https://www.noticiasagricolas.com.br/rss/noticias.xml",
-        "https://news.google.com/rss/search?q=agronegócio+soja+milho+minério+Vale+exportação+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=mineração+petróleo+commodities+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=agronegócio+soja+milho+exportação+Brasil+safra&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=petróleo+barril+Opep+commodities+preço&hl=pt-BR&gl=BR&ceid=BR:pt-419",
     ],
     "Tecnologia & Inovação": [
-        "https://news.google.com/rss/search?q=tecnologia+inteligência+artificial+transformação+digital+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=SAP+ERP+cloud+enterprise+software&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=inteligência+artificial+tecnologia+transformação+digital+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=Microsoft+Google+Amazon+resultados+trimestre+big+tech&hl=pt-BR&gl=BR&ceid=BR:pt-419",
         "https://startupi.com.br/feed/",
     ],
-    "Geopolítica & Negócios Globais": [
-        "https://news.google.com/rss/search?q=geopolítica+guerra+tarifas+comércio+internacional+impacto+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=EUA+China+Europa+economia+global+2026&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    "Internacional — Impacto no Brasil": [
+        "https://news.google.com/rss/search?q=Federal+Reserve+juros+EUA+impacto+emergentes+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=China+economia+crescimento+importação+Brasil+commodities&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+        "https://news.google.com/rss/search?q=tarifas+Trump+comércio+internacional+dólar+real&hl=pt-BR&gl=BR&ceid=BR:pt-419",
         "https://feeds.bbci.co.uk/news/business/rss.xml",
-    ],
-    "Empresas & Indústria Brasil": [
-        "https://news.google.com/rss/search?q=fusão+aquisição+IPO+desinvestimento+empresa+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=indústria+manufatura+infraestrutura+energia+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://valor.globo.com/rss/empresas/feed.xml",
     ],
 }
 
@@ -142,7 +140,7 @@ def buscar_noticias(feeds, max_por_feed=5):
 
 def buscar_noticias_carteira(tickers):
     noticias = []
-    for ticker in tickers[:10]:
+    for ticker in tickers:  # todos os ativos ativos
         nome = NOMES.get(ticker, ticker)
         query = nome if nome != ticker else ticker
         url = f"https://news.google.com/rss/search?q={query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
