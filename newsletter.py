@@ -119,9 +119,13 @@ def is_recente(entry):
 
 
 def limpar_resumo(texto):
-    texto = re.sub(r'<[^>]+>', '', texto)  # remove HTML
+    texto = re.sub(r'<[^>]+>', '', texto)
+    texto = re.sub(r'The post .+', '', texto)  # remove rodapé de blogs
     texto = re.sub(r'\s+', ' ', texto).strip()
-    return texto[:200] + "..." if len(texto) > 200 else texto
+    # Google News não tem resumo real — descarta se for só um link
+    if texto.startswith("http") or len(texto) < 30:
+        return ""
+    return texto[:220] + "..." if len(texto) > 220 else texto
 
 
 def buscar_noticias(feeds, max_por_feed=5):
