@@ -118,6 +118,12 @@ def is_recente(entry):
     return True
 
 
+def limpar_resumo(texto):
+    texto = re.sub(r'<[^>]+>', '', texto)  # remove HTML
+    texto = re.sub(r'\s+', ' ', texto).strip()
+    return texto[:200] + "..." if len(texto) > 200 else texto
+
+
 def buscar_noticias(feeds, max_por_feed=5):
     noticias = []
     for url in feeds:
@@ -129,8 +135,9 @@ def buscar_noticias(feeds, max_por_feed=5):
                     continue
                 titulo = entry.get("title", "").strip()
                 link = entry.get("link", "")
+                resumo = limpar_resumo(entry.get("summary", entry.get("description", "")))
                 if titulo and link:
-                    noticias.append((titulo, link, fonte))
+                    noticias.append((titulo, link, fonte, resumo))
                 if len(noticias) >= max_por_feed * len(feeds):
                     break
         except Exception:
@@ -140,7 +147,7 @@ def buscar_noticias(feeds, max_por_feed=5):
 
 def buscar_noticias_carteira(tickers):
     noticias = []
-    for ticker in tickers:  # todos os ativos ativos
+    for ticker in tickers:
         nome = NOMES.get(ticker, ticker)
         query = nome if nome != ticker else ticker
         url = f"https://news.google.com/rss/search?q={query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
@@ -151,8 +158,9 @@ def buscar_noticias_carteira(tickers):
                     continue
                 titulo = entry.get("title", "").strip()
                 link = entry.get("link", "")
+                resumo = limpar_resumo(entry.get("summary", entry.get("description", "")))
                 if titulo and link:
-                    noticias.append((ticker, nome, titulo, link))
+                    noticias.append((ticker, nome, titulo, link, resumo))
         except Exception:
             pass
     return noticias
@@ -160,7 +168,7 @@ def buscar_noticias_carteira(tickers):
 
 def analisar_impacto(todas_noticias):
     """Cruza todas as manchetes com os ativos da carteira e detecta impacto."""
-    todos_titulos = [t.lower() for t, _, _ in todas_noticias]
+    todos_titulos = [t.lower() for t, _, _, _ in todas_noticias]
     impactos = []
 
     for ticker, keywords in KEYWORDS.items():
@@ -198,7 +206,7 @@ def gerar_html_analise(data_ref, todas_noticias, impactos):
     """Gera o e-mail de análise de impacto na carteira."""
 
     # Resumo macro: conta sinais do dia
-    titulos_lower = [t.lower() for t, _, _ in todas_noticias]
+    titulos_lower = [t.lower() for t, _, _, _ in todas_noticias]
     macro_positivos = sum(1 for t in titulos_lower if any(s in t for s in SINAIS_POSITIVOS))
     macro_negativos = sum(1 for t in titulos_lower if any(s in t for s in SINAIS_NEGATIVOS))
     total = macro_positivos + macro_negativos or 1
@@ -309,12 +317,14 @@ def gerar_html_newsletter(data_ref, noticias_por_tema, noticias_carteira):
     secoes_html = ""
     for tema, noticias in noticias_por_tema.items():
         itens = ""
-        for titulo, link, fonte in noticias:
+        for titulo, link, fonte, resumo in noticias:
+            resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
             itens += f"""
             <tr>
                 <td style="padding:10px 0; border-bottom:1px solid #f0f0f0;">
                     <a href="{link}" style="color:#0066cc; text-decoration:none; font-size:14px; font-weight:500;">{titulo}</a>
-                    <br><span style="color:#999; font-size:12px;">{fonte}</span>
+                    {resumo_html}
+                    <br><span style="color:#bbb; font-size:11px;">{fonte}</span>
                 </td>
             </tr>"""
         secoes_html += f"""
@@ -325,13 +335,15 @@ def gerar_html_newsletter(data_ref, noticias_por_tema, noticias_carteira):
 
     carteira_itens = ""
     ticker_atual = None
-    for ticker, nome, titulo, link in noticias_carteira:
+    for ticker, nome, titulo, link, resumo in noticias_carteira:
         if ticker != ticker_atual:
             carteira_itens += f'<tr><td style="padding-top:12px; color:#555; font-size:13px; font-weight:bold;">{ticker} — {nome}</td></tr>'
             ticker_atual = ticker
+        resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
         carteira_itens += f"""
-        <tr><td style="padding:4px 0 4px 12px; border-bottom:1px solid #f5f5f5;">
+        <tr><td style="padding:6px 0 6px 12px; border-bottom:1px solid #f5f5f5;">
             <a href="{link}" style="color:#0066cc; text-decoration:none; font-size:13px;">{titulo}</a>
+            {resumo_html}
         </td></tr>"""
 
     return f"""
