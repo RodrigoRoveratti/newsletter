@@ -34,7 +34,6 @@ NOMES = {
     "BSOX39": "iShares PHLX Semiconductor", "BIVB39": "iShares MSCI Brazil",
 }
 
-# Palavras-chave por ativo para cruzar com manchetes
 KEYWORDS = {
     "PETR4":  ["petrobras", "petróleo", "pré-sal", "combustível", "gasolina", "diesel", "opep", "barril"],
     "BRAP3":  ["bradespar", "vale", "minério", "ferro", "mineração", "níquel"],
@@ -69,7 +68,6 @@ SINAIS_NEGATIVOS = [
     "desaceleração", "colapso", "tensão", "conflito", "sanção", "tarifa",
 ]
 
-# --- Fontes RSS ---
 FEEDS = {
     "Economia Brasil": [
         "https://news.google.com/rss/search?q=economia+Brasil+PIB+inflação+Selic+câmbio+Copom&hl=pt-BR&gl=BR&ceid=BR:pt-419",
@@ -120,9 +118,8 @@ def is_recente(entry):
 
 def limpar_resumo(texto):
     texto = re.sub(r'<[^>]+>', '', texto)
-    texto = re.sub(r'The post .+', '', texto)  # remove rodapé de blogs
+    texto = re.sub(r'The post .+', '', texto)
     texto = re.sub(r'\s+', ' ', texto).strip()
-    # Google News não tem resumo real — descarta se for só um link
     if texto.startswith("http") or len(texto) < 30:
         return ""
     return texto[:220] + "..." if len(texto) > 220 else texto
@@ -171,7 +168,6 @@ def buscar_noticias_carteira(tickers):
 
 
 def analisar_impacto(todas_noticias):
-    """Cruza todas as manchetes com os ativos da carteira e detecta impacto."""
     todos_titulos = [t.lower() for t, _, _, _ in todas_noticias]
     impactos = []
 
@@ -191,37 +187,33 @@ def analisar_impacto(todas_noticias):
         if positivos > negativos:
             sinal = "positivo"
             cor = "#1a7f3c"
-            icone = "&#9650;"  # seta para cima
+            icone = "&#9650;"
         elif negativos > positivos:
             sinal = "negativo"
             cor = "#c0392b"
-            icone = "&#9660;"  # seta para baixo
+            icone = "&#9660;"
         else:
             sinal = "neutro"
             cor = "#888888"
-            icone = "&#9654;"  # seta lateral
+            icone = "&#9654;"
 
         impactos.append((ticker, nome, sinal, cor, icone, len(manchetes_relevantes)))
 
     return impactos
 
 
-def gerar_html_analise(data_ref, todas_noticias, impactos):
-    """Gera o e-mail de análise de impacto na carteira."""
-
-    # Resumo macro: conta sinais do dia
+def gerar_html_consolidado(data_ref, noticias_por_tema, noticias_carteira, todas_noticias, impactos):
+    # --- Humor do mercado ---
     titulos_lower = [t.lower() for t, _, _, _ in todas_noticias]
     macro_positivos = sum(1 for t in titulos_lower if any(s in t for s in SINAIS_POSITIVOS))
     macro_negativos = sum(1 for t in titulos_lower if any(s in t for s in SINAIS_NEGATIVOS))
     total = macro_positivos + macro_negativos or 1
     humor = "POSITIVO" if macro_positivos > macro_negativos else ("NEGATIVO" if macro_negativos > macro_positivos else "NEUTRO")
     humor_cor = "#1a7f3c" if humor == "POSITIVO" else ("#c0392b" if humor == "NEGATIVO" else "#888")
-
-    # Barras de progresso
     pct_pos = int(macro_positivos / total * 100)
     pct_neg = int(macro_negativos / total * 100)
 
-    # Linhas de impacto por ativo
+    # --- Impacto por ativo ---
     linhas_ativos = ""
     for ticker, nome, sinal, cor, icone, qtd in impactos:
         acao = {
@@ -248,6 +240,40 @@ def gerar_html_analise(data_ref, todas_noticias, impactos):
     if not linhas_ativos:
         linhas_ativos = '<tr><td style="padding:10px 0; color:#999; font-size:13px;">Nenhum ativo com manchetes relevantes hoje.</td></tr>'
 
+    # --- Notícias por tema ---
+    secoes_html = ""
+    for tema, noticias in noticias_por_tema.items():
+        itens = ""
+        for titulo, link, fonte, resumo in noticias:
+            resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
+            itens += f"""
+            <tr>
+                <td style="padding:10px 0; border-bottom:1px solid #f0f0f0;">
+                    <a href="{link}" style="color:#1a3a5c; text-decoration:none; font-size:14px; font-weight:500;">{titulo}</a>
+                    {resumo_html}
+                    <br><span style="color:#bbb; font-size:11px;">{fonte}</span>
+                </td>
+            </tr>"""
+        secoes_html += f"""
+        <tr><td style="padding:20px 0 10px;">
+            <h2 style="margin:0; font-size:15px; color:#333; border-left:4px solid #1a3a5c; padding-left:10px;">{tema}</h2>
+            <table width="100%" cellpadding="0" cellspacing="0">{itens}</table>
+        </td></tr>"""
+
+    # --- Notícias da carteira ---
+    carteira_itens = ""
+    ticker_atual = None
+    for ticker, nome, titulo, link, resumo in noticias_carteira:
+        if ticker != ticker_atual:
+            carteira_itens += f'<tr><td style="padding-top:12px; color:#555; font-size:13px; font-weight:bold;">{ticker} — {nome}</td></tr>'
+            ticker_atual = ticker
+        resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
+        carteira_itens += f"""
+        <tr><td style="padding:6px 0 6px 12px; border-bottom:1px solid #f5f5f5;">
+            <a href="{link}" style="color:#1a3a5c; text-decoration:none; font-size:13px;">{titulo}</a>
+            {resumo_html}
+        </td></tr>"""
+
     return f"""
 <!DOCTYPE html>
 <html>
@@ -259,13 +285,13 @@ def gerar_html_analise(data_ref, todas_noticias, impactos):
 
   <!-- Header -->
   <tr><td style="background:#1a3a5c; padding:24px 30px;">
-    <h1 style="margin:0; color:#ffffff; font-size:22px;">Análise de Carteira</h1>
-    <p style="margin:6px 0 0; color:#aac4e0; font-size:13px;">{data_ref} — Impacto das notícias nos seus investimentos</p>
+    <h1 style="margin:0; color:#ffffff; font-size:22px;">Relatório de Investimentos</h1>
+    <p style="margin:6px 0 0; color:#aac4e0; font-size:13px;">Referência: {data_ref}</p>
   </td></tr>
 
   <!-- Humor do mercado -->
   <tr><td style="padding:24px 30px 10px;">
-    <h2 style="margin:0 0 12px; font-size:15px; color:#333;">Humor do Mercado Hoje</h2>
+    <h2 style="margin:0 0 12px; font-size:15px; color:#333; border-left:4px solid #1a3a5c; padding-left:10px;">Humor do Mercado</h2>
     <table width="100%" cellpadding="0" cellspacing="0">
       <tr>
         <td style="font-size:13px; color:#555; padding-bottom:6px;">
@@ -295,8 +321,24 @@ def gerar_html_analise(data_ref, todas_noticias, impactos):
     </table>
   </td></tr>
 
+  <!-- Notícias da carteira -->
+  <tr><td style="padding:16px 30px 10px;">
+    <h2 style="margin:0 0 4px; font-size:15px; color:#333; border-left:4px solid #e67e22; padding-left:10px;">Notícias da Carteira</h2>
+    <table width="100%" cellpadding="0" cellspacing="0">
+      {carteira_itens}
+    </table>
+  </td></tr>
+
+  <!-- Notícias por tema -->
+  <tr><td style="padding:16px 30px 10px;">
+    <h2 style="margin:0 0 4px; font-size:15px; color:#333; border-left:4px solid #7f8c8d; padding-left:10px;">Contexto do Mercado</h2>
+    <table width="100%" cellpadding="0" cellspacing="0">
+      {secoes_html}
+    </table>
+  </td></tr>
+
   <!-- Aviso -->
-  <tr><td style="padding:10px 30px 24px;">
+  <tr><td style="padding:10px 30px 16px;">
     <p style="margin:0; font-size:11px; color:#aaa; font-style:italic;">
       Esta análise é gerada automaticamente com base em palavras-chave das manchetes do dia.
       Não constitui recomendação de investimento. Consulte seu assessor antes de tomar decisões.
@@ -306,80 +348,7 @@ def gerar_html_analise(data_ref, todas_noticias, impactos):
   <!-- Footer -->
   <tr><td style="background:#f8f8f8; padding:16px 30px; border-top:1px solid #eee;">
     <p style="margin:0; color:#aaa; font-size:11px; text-align:center;">
-      Gerado automaticamente por Claude Code · {data_ref}
-    </p>
-  </td></tr>
-
-</table>
-</td></tr>
-</table>
-</body>
-</html>"""
-
-
-def gerar_html_newsletter(data_ref, noticias_por_tema, noticias_carteira):
-    secoes_html = ""
-    for tema, noticias in noticias_por_tema.items():
-        itens = ""
-        for titulo, link, fonte, resumo in noticias:
-            resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
-            itens += f"""
-            <tr>
-                <td style="padding:10px 0; border-bottom:1px solid #f0f0f0;">
-                    <a href="{link}" style="color:#0066cc; text-decoration:none; font-size:14px; font-weight:500;">{titulo}</a>
-                    {resumo_html}
-                    <br><span style="color:#bbb; font-size:11px;">{fonte}</span>
-                </td>
-            </tr>"""
-        secoes_html += f"""
-        <tr><td style="padding:20px 0 10px;">
-            <h2 style="margin:0; font-size:16px; color:#333; border-left:4px solid #0066cc; padding-left:10px;">{tema}</h2>
-            <table width="100%" cellpadding="0" cellspacing="0">{itens}</table>
-        </td></tr>"""
-
-    carteira_itens = ""
-    ticker_atual = None
-    for ticker, nome, titulo, link, resumo in noticias_carteira:
-        if ticker != ticker_atual:
-            carteira_itens += f'<tr><td style="padding-top:12px; color:#555; font-size:13px; font-weight:bold;">{ticker} — {nome}</td></tr>'
-            ticker_atual = ticker
-        resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
-        carteira_itens += f"""
-        <tr><td style="padding:6px 0 6px 12px; border-bottom:1px solid #f5f5f5;">
-            <a href="{link}" style="color:#0066cc; text-decoration:none; font-size:13px;">{titulo}</a>
-            {resumo_html}
-        </td></tr>"""
-
-    return f"""
-<!DOCTYPE html>
-<html>
-<head><meta charset="UTF-8"></head>
-<body style="margin:0; padding:0; background:#f5f5f5; font-family:Arial, sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5; padding:20px 0;">
-<tr><td align="center">
-<table width="620" cellpadding="0" cellspacing="0" style="background:#ffffff; border-radius:8px; overflow:hidden;">
-
-  <tr><td style="background:#0066cc; padding:24px 30px;">
-    <h1 style="margin:0; color:#ffffff; font-size:22px;">Newsletter do Rodrigo</h1>
-    <p style="margin:6px 0 0; color:#cce0ff; font-size:13px;">Notícias de {data_ref}</p>
-  </td></tr>
-
-  <tr><td style="padding:20px 30px;">
-    <table width="100%" cellpadding="0" cellspacing="0">
-      {secoes_html}
-    </table>
-  </td></tr>
-
-  <tr><td style="padding:0 30px 20px;">
-    <h2 style="margin:0 0 10px; font-size:16px; color:#333; border-left:4px solid #ff6600; padding-left:10px;">Minha Carteira</h2>
-    <table width="100%" cellpadding="0" cellspacing="0">
-      {carteira_itens}
-    </table>
-  </td></tr>
-
-  <tr><td style="background:#f8f8f8; padding:16px 30px; border-top:1px solid #eee;">
-    <p style="margin:0; color:#aaa; font-size:11px; text-align:center;">
-      Gerado automaticamente por Claude Code · {data_ref}
+      Gerado automaticamente · {data_ref}
     </p>
   </td></tr>
 
@@ -419,19 +388,12 @@ def main():
     noticias_carteira = buscar_noticias_carteira(CARTEIRA)
     print(f"  Carteira: {len(noticias_carteira)} notícias")
 
-    # E-mail 1: Newsletter
-    html_news = gerar_html_newsletter(data_ref, noticias_por_tema, noticias_carteira)
-    enviar_email(f"Newsletter — {data_ref}", html_news)
-    print(f"  [1/2] Newsletter enviada")
-
-    # E-mail 2: Análise de carteira
     todas_noticias = [n for lista in noticias_por_tema.values() for n in lista]
     impactos = analisar_impacto(todas_noticias)
-    html_analise = gerar_html_analise(data_ref, todas_noticias, impactos)
-    enviar_email(f"Análise de Carteira — {data_ref}", html_analise)
-    print(f"  [2/2] Análise de carteira enviada")
 
-    print(f"  Destinatários: {', '.join(EMAIL_DESTINATARIOS)}")
+    html = gerar_html_consolidado(data_ref, noticias_por_tema, noticias_carteira, todas_noticias, impactos)
+    enviar_email(f"Relatório de Investimentos — {data_ref}", html)
+    print(f"  Relatório consolidado enviado para: {', '.join(EMAIL_DESTINATARIOS)}")
 
 
 if __name__ == "__main__":
