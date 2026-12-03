@@ -3,6 +3,9 @@ import smtplib
 import datetime
 import re
 import os
+import json
+import urllib.request
+import urllib.parse
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -11,97 +14,119 @@ EMAIL_REMETENTE = "rrovnews@gmail.com"
 EMAIL_SENHA = os.environ.get("GMAIL_SENHA", "gnob zaev kbwx pcko")
 EMAIL_DESTINATARIOS = ["rodrigo.guerrero@sap.com", "rrovguerrero@gmail.com"]
 
-# --- Carteira ativa (ativos com posição > 0) ---
-CARTEIRA = [
-    "BTLG11", "KNHF11", "KDIF11", "KNIP11", "KNCR11",  # FIIs ativos
-    "XPML11", "BINC11", "JSRE11",                        # FIIs ativos
-    "PETR4", "BRAP3", "CPFE3",                           # Ações ativas
-    "MSFT34", "GOGL34", "AMZO34", "BIVB39", "BSOX39",   # BDRs ativos
-    "IVVB11", "NASD11",                                  # ETFs ativos
-]
+# Token da brapi.dev (cotações da B3). Configurado como secret no GitHub.
+BRAPI_TOKEN = os.environ.get("BRAPI_TOKEN", "")
+BRAPI_BASE = "https://brapi.dev/api"
 
-NOMES = {
-    "MSFT34": "Microsoft", "NVDC34": "Nvidia", "AMZO34": "Amazon",
-    "TSLA34": "Tesla", "GOGL34": "Google", "AAPL34": "Apple",
-    "IVVB11": "S&P 500", "NASD11": "Nasdaq", "GOLD11": "Ouro",
-    "USTK11": "US Stocks", "TOTS3": "Totvs", "PETR4": "Petrobras",
-    "BRAP3": "Bradespar", "CPFE3": "CPFL Energia", "CSAN3": "Cosan",
-    "BTLG11": "BTG Logística", "KNHF11": "Kinea Hedge",
-    "KDIF11": "Kinea Infra", "KNCA11": "Kinea CA",
-    "KNIP11": "Kinea IP", "KNCR11": "Kinea CR",
-    "XPML11": "XP Malls", "BINC11": "BTG Income",
-    "JSRE11": "JS Real Estate", "HGBS11": "CSHG Brasil Shopping",
-    "BSOX39": "iShares PHLX Semiconductor", "BIVB39": "iShares MSCI Brazil",
-}
+# --- Ativos dos painéis (tickers que você possui) ---
+ETFS = ["BIVB39", "BEWJ39", "BEWG39", "SILK11"]
+TESOURO_AMERICANO = ["BTLT39", "BSGO39", "TBIL39", "BSHV39", "BSHY39", "BGOV39", "USDB11", "BIYT39"]
 
-KEYWORDS = {
-    "PETR4":  ["petrobras", "petróleo", "pré-sal", "combustível", "gasolina", "diesel", "opep", "barril"],
-    "BRAP3":  ["bradespar", "vale", "minério", "ferro", "mineração", "níquel"],
-    "CPFE3":  ["cpfl", "energia elétrica", "tarifa energia", "aneel", "setor elétrico"],
-    "CSAN3":  ["cosan", "raízen", "combustível", "etanol", "açúcar", "logística"],
-    "TOTS3":  ["totvs", "erp", "software gestão", "tecnologia empresarial"],
-    "MSFT34": ["microsoft", "azure", "windows", "inteligência artificial", "copilot"],
-    "NVDC34": ["nvidia", "chip", "semicondutor", "gpu", "inteligência artificial"],
-    "AMZO34": ["amazon", "aws", "e-commerce", "cloud"],
-    "TSLA34": ["tesla", "veículo elétrico", "elon musk", "carro elétrico"],
-    "GOGL34": ["google", "alphabet", "youtube", "android", "buscador"],
-    "AAPL34": ["apple", "iphone", "ipad", "mac", "app store"],
-    "IVVB11": ["s&p 500", "sp500", "bolsa americana", "wall street", "mercado americano"],
-    "NASD11": ["nasdaq", "tecnologia eua", "big tech"],
-    "GOLD11": ["ouro", "gold", "reserva valor", "metal precioso"],
-    "XPML11": ["shopping", "varejo", "consumo", "aluguel"],
-    "BTLG11": ["logística", "galpão", "e-commerce", "armazém"],
-    "KNIP11": ["inflação", "ipca", "cri", "cra", "renda fixa"],
-    "KNCR11": ["cdi", "crédito", "renda fixa", "spread"],
-    "KNHF11": ["hedge", "multimercado", "juro", "câmbio"],
-    "KDIF11": ["infraestrutura", "concessão", "rodovia", "saneamento"],
-}
-
-SINAIS_POSITIVOS = [
-    "alta", "sobe", "subiu", "crescimento", "lucro", "resultado positivo",
-    "expansão", "recorde", "aprovação", "acordo", "avanço", "valoriza",
-    "melhora", "supera", "forte", "otimismo", "recuperação", "ganho",
-]
-SINAIS_NEGATIVOS = [
-    "queda", "cai", "caiu", "perda", "prejuízo", "recessão", "crise",
-    "risco", "temor", "pressão", "fraco", "incerteza", "corte", "redução",
-    "desaceleração", "colapso", "tensão", "conflito", "sanção", "tarifa",
-]
-
+# --- Fontes RSS de notícias (segmentadas) ---
 FEEDS = {
-    "Economia Brasil": [
-        "https://news.google.com/rss/search?q=economia+Brasil+PIB+inflação+Selic+câmbio+Copom&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=ibovespa+bolsa+Brasil+mercado+financeiro+hoje&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    "Economia": [
+        "https://news.google.com/rss/search?q=economia+Brasil+PIB+inflação+Selic+juros+Copom+câmbio&hl=pt-BR&gl=BR&ceid=BR:pt-419",
         "https://www.infomoney.com.br/feed/",
         "https://feeds.folha.uol.com.br/mercado/rss091.xml",
-        "https://news.google.com/rss/search?q=Banco+Central+Brasil+política+monetária+fiscal&hl=pt-BR&gl=BR&ceid=BR:pt-419",
     ],
-    "Ações & FIIs": [
-        "https://news.google.com/rss/search?q=Petrobras+PETR4+resultados+dividendos&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=CPFL+energia+elétrica+ANEEL+tarifas+setor+elétrico+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=Vale+minério+ferro+Bradespar+BRAP3&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=fundos+imobiliários+FII+dividendos+shopping+logística&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=renda+fixa+CRI+CRA+CDI+IPCA+inflação+fundo&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-    ],
-    "Agronegócio & Commodities": [
-        "https://www.noticiasagricolas.com.br/rss/noticias.xml",
-        "https://news.google.com/rss/search?q=agronegócio+soja+milho+exportação+Brasil+safra&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=petróleo+barril+Opep+commodities+preço&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-    ],
-    "Tecnologia & Inovação": [
-        "https://news.google.com/rss/search?q=inteligência+artificial+tecnologia+transformação+digital+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=Microsoft+Google+Amazon+resultados+trimestre+big+tech&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    "Tecnologia": [
+        "https://news.google.com/rss/search?q=tecnologia+inteligência+artificial+inovação+big+tech+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
         "https://startupi.com.br/feed/",
     ],
-    "Internacional — Impacto no Brasil": [
-        "https://news.google.com/rss/search?q=Federal+Reserve+juros+EUA+impacto+emergentes+Brasil&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=China+economia+crescimento+importação+Brasil+commodities&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://news.google.com/rss/search?q=tarifas+Trump+comércio+internacional+dólar+real&hl=pt-BR&gl=BR&ceid=BR:pt-419",
-        "https://feeds.bbci.co.uk/news/business/rss.xml",
+    "Política": [
+        "https://news.google.com/rss/search?q=política+Brasil+Congresso+governo+Brasília+reforma&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    ],
+    "ETFs Internacionais": [
+        "https://news.google.com/rss/search?q=ETF+bolsa+internacional+Japão+Alemanha+Índia+mercado+global+ações&hl=pt-BR&gl=BR&ceid=BR:pt-419",
+    ],
+    "Tesouro Americano": [
+        "https://news.google.com/rss/search?q=tesouro+americano+treasury+juros+Federal+Reserve+títulos+EUA&hl=pt-BR&gl=BR&ceid=BR:pt-419",
     ],
 }
 
 
+# ============================================================
+# COTAÇÕES (brapi.dev)
+# ============================================================
+def brapi_get(path, params):
+    params = dict(params)
+    if BRAPI_TOKEN:
+        params["token"] = BRAPI_TOKEN
+    url = f"{BRAPI_BASE}{path}?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": "newsletter/1.0"})
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def top5_por_tipo(tipo):
+    """Top 5 do mercado por maior alta do dia. tipo: 'fund', 'stock' ou 'bdr'."""
+    try:
+        data = brapi_get("/quote/list", {
+            "type": tipo,
+            "sortBy": "change",
+            "sortOrder": "desc",
+            "limit": "5",
+        })
+        itens = data.get("stocks", []) or []
+        resultado = []
+        for it in itens[:5]:
+            resultado.append({
+                "ticker": it.get("stock", ""),
+                "nome": it.get("name", ""),
+                "preco": it.get("close"),
+                "variacao": it.get("change"),
+            })
+        return resultado
+    except Exception as e:
+        print(f"  [brapi] erro em top5 {tipo}: {e}")
+        return []
+
+
+def cotacoes(tickers):
+    """Cotação e variação de tickers específicos, preservando a ordem informada."""
+    if not tickers:
+        return []
+    try:
+        lista = ",".join(tickers)
+        data = brapi_get(f"/quote/{lista}", {})
+        results = data.get("results", []) or []
+        mapa = {r.get("symbol"): r for r in results}
+    except Exception as e:
+        print(f"  [brapi] erro em cotações: {e}")
+        mapa = {}
+
+    resultado = []
+    for t in tickers:
+        r = mapa.get(t, {})
+        resultado.append({
+            "ticker": t,
+            "nome": r.get("longName") or r.get("shortName") or t,
+            "preco": r.get("regularMarketPrice"),
+            "variacao": r.get("regularMarketChangePercent"),
+        })
+    return resultado
+
+
+def fmt_preco(v):
+    try:
+        return f"R$ {float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    except (TypeError, ValueError):
+        return "—"
+
+
+def fmt_var(v):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return "—", "#888"
+    cor = "#1a7f3c" if v > 0 else ("#c0392b" if v < 0 else "#888")
+    sinal = "+" if v > 0 else ""
+    return f"{sinal}{v:.2f}%".replace(".", ","), cor
+
+
+# ============================================================
+# NOTÍCIAS (RSS)
+# ============================================================
 def is_recente(entry):
     hoje = datetime.date.today()
     for campo in ("published_parsed", "updated_parsed"):
@@ -125,7 +150,7 @@ def limpar_resumo(texto):
     return texto[:220] + "..." if len(texto) > 220 else texto
 
 
-def buscar_noticias(feeds, max_por_feed=5):
+def buscar_noticias(feeds, max_total=6):
     noticias = []
     for url in feeds:
         try:
@@ -139,140 +164,82 @@ def buscar_noticias(feeds, max_por_feed=5):
                 resumo = limpar_resumo(entry.get("summary", entry.get("description", "")))
                 if titulo and link:
                     noticias.append((titulo, link, fonte, resumo))
-                if len(noticias) >= max_por_feed * len(feeds):
-                    break
         except Exception:
             pass
-    return noticias[:6]
+    return noticias[:max_total]
 
 
-def buscar_noticias_carteira(tickers):
-    noticias = []
-    for ticker in tickers:
-        nome = NOMES.get(ticker, ticker)
-        query = nome if nome != ticker else ticker
-        url = f"https://news.google.com/rss/search?q={query}&hl=pt-BR&gl=BR&ceid=BR:pt-419"
-        try:
-            d = feedparser.parse(url)
-            for entry in d.entries[:10]:
-                if not is_recente(entry):
-                    continue
-                titulo = entry.get("title", "").strip()
-                link = entry.get("link", "")
-                resumo = limpar_resumo(entry.get("summary", entry.get("description", "")))
-                if titulo and link:
-                    noticias.append((ticker, nome, titulo, link, resumo))
-        except Exception:
-            pass
-    return noticias
-
-
-def analisar_impacto(todas_noticias):
-    todos_titulos = [t.lower() for t, _, _, _ in todas_noticias]
-    impactos = []
-
-    for ticker, keywords in KEYWORDS.items():
-        nome = NOMES.get(ticker, ticker)
-        manchetes_relevantes = []
-        for titulo_lower in todos_titulos:
-            if any(kw in titulo_lower for kw in keywords):
-                manchetes_relevantes.append(titulo_lower)
-
-        if not manchetes_relevantes:
+# ============================================================
+# HTML
+# ============================================================
+def render_linhas_cotacao(itens):
+    if not itens:
+        return '<tr><td style="padding:10px 0; color:#999; font-size:13px;">Cotações indisponíveis no momento.</td></tr>'
+    linhas = ""
+    for it in itens:
+        if not it.get("ticker"):
             continue
-
-        positivos = sum(1 for m in manchetes_relevantes if any(s in m for s in SINAIS_POSITIVOS))
-        negativos = sum(1 for m in manchetes_relevantes if any(s in m for s in SINAIS_NEGATIVOS))
-
-        if positivos > negativos:
-            sinal = "positivo"
-            cor = "#1a7f3c"
-            icone = "&#9650;"
-        elif negativos > positivos:
-            sinal = "negativo"
-            cor = "#c0392b"
-            icone = "&#9660;"
-        else:
-            sinal = "neutro"
-            cor = "#888888"
-            icone = "&#9654;"
-
-        impactos.append((ticker, nome, sinal, cor, icone, len(manchetes_relevantes)))
-
-    return impactos
-
-
-def gerar_html_consolidado(data_ref, noticias_por_tema, noticias_carteira, todas_noticias, impactos):
-    # --- Humor do mercado ---
-    titulos_lower = [t.lower() for t, _, _, _ in todas_noticias]
-    macro_positivos = sum(1 for t in titulos_lower if any(s in t for s in SINAIS_POSITIVOS))
-    macro_negativos = sum(1 for t in titulos_lower if any(s in t for s in SINAIS_NEGATIVOS))
-    total = macro_positivos + macro_negativos or 1
-    humor = "POSITIVO" if macro_positivos > macro_negativos else ("NEGATIVO" if macro_negativos > macro_positivos else "NEUTRO")
-    humor_cor = "#1a7f3c" if humor == "POSITIVO" else ("#c0392b" if humor == "NEGATIVO" else "#888")
-    pct_pos = int(macro_positivos / total * 100)
-    pct_neg = int(macro_negativos / total * 100)
-
-    # --- Impacto por ativo ---
-    linhas_ativos = ""
-    for ticker, nome, sinal, cor, icone, qtd in impactos:
-        acao = {
-            "positivo": "Monitorar oportunidade de reforço de posição.",
-            "negativo": "Atenção: avaliar se o risco justifica manutenção.",
-            "neutro": "Sem sinal claro — acompanhar próximos dias.",
-        }[sinal]
-        linhas_ativos += f"""
+        var_txt, var_cor = fmt_var(it["variacao"])
+        preco_txt = fmt_preco(it["preco"])
+        linhas += f"""
         <tr>
-          <td style="padding:10px 0; border-bottom:1px solid #f0f0f0;">
+          <td style="padding:9px 0; border-bottom:1px solid #f0f0f0;">
             <table width="100%" cellpadding="0" cellspacing="0">
               <tr>
-                <td style="width:80px; font-weight:bold; font-size:13px; color:#333;">{ticker}</td>
-                <td style="font-size:13px; color:#555;">{nome}</td>
-                <td style="text-align:right; font-weight:bold; color:{cor}; font-size:13px;">{icone} {sinal.upper()}</td>
-              </tr>
-              <tr>
-                <td colspan="3" style="font-size:12px; color:#777; padding-top:4px;">{acao} ({qtd} manchete{'s' if qtd > 1 else ''} relacionada{'s' if qtd > 1 else ''})</td>
+                <td style="width:90px; font-weight:bold; font-size:13px; color:#333;">{it['ticker']}</td>
+                <td style="font-size:13px; color:#555;">{it['nome']}</td>
+                <td style="text-align:right; font-size:13px; color:#333; width:95px;">{preco_txt}</td>
+                <td style="text-align:right; font-weight:bold; font-size:13px; color:{var_cor}; width:80px;">{var_txt}</td>
               </tr>
             </table>
           </td>
         </tr>"""
+    return linhas or '<tr><td style="padding:10px 0; color:#999; font-size:13px;">Cotações indisponíveis no momento.</td></tr>'
 
-    if not linhas_ativos:
-        linhas_ativos = '<tr><td style="padding:10px 0; color:#999; font-size:13px;">Nenhum ativo com manchetes relevantes hoje.</td></tr>'
 
-    # --- Notícias por tema ---
-    secoes_html = ""
-    for tema, noticias in noticias_por_tema.items():
-        itens = ""
-        for titulo, link, fonte, resumo in noticias:
-            resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
-            itens += f"""
-            <tr>
-                <td style="padding:10px 0; border-bottom:1px solid #f0f0f0;">
-                    <a href="{link}" style="color:#1a3a5c; text-decoration:none; font-size:14px; font-weight:500;">{titulo}</a>
-                    {resumo_html}
-                    <br><span style="color:#bbb; font-size:11px;">{fonte}</span>
-                </td>
-            </tr>"""
-        secoes_html += f"""
-        <tr><td style="padding:20px 0 10px;">
-            <h2 style="margin:0; font-size:15px; color:#333; border-left:4px solid #1a3a5c; padding-left:10px;">{tema}</h2>
-            <table width="100%" cellpadding="0" cellspacing="0">{itens}</table>
-        </td></tr>"""
+def secao_cotacao(titulo, cor_barra, itens):
+    return f"""
+  <tr><td style="padding:18px 30px 6px;">
+    <h2 style="margin:0 0 4px; font-size:15px; color:#333; border-left:4px solid {cor_barra}; padding-left:10px;">{titulo}</h2>
+    <table width="100%" cellpadding="0" cellspacing="0">
+      {render_linhas_cotacao(itens)}
+    </table>
+  </td></tr>"""
 
-    # --- Notícias da carteira ---
-    carteira_itens = ""
-    ticker_atual = None
-    for ticker, nome, titulo, link, resumo in noticias_carteira:
-        if ticker != ticker_atual:
-            carteira_itens += f'<tr><td style="padding-top:12px; color:#555; font-size:13px; font-weight:bold;">{ticker} — {nome}</td></tr>'
-            ticker_atual = ticker
+
+def render_linhas_noticia(noticias):
+    if not noticias:
+        return '<tr><td style="padding:10px 0; color:#999; font-size:13px;">Sem notícias recentes.</td></tr>'
+    itens = ""
+    for titulo, link, fonte, resumo in noticias:
         resumo_html = f'<br><span style="color:#666; font-size:12px;">{resumo}</span>' if resumo else ""
-        carteira_itens += f"""
-        <tr><td style="padding:6px 0 6px 12px; border-bottom:1px solid #f5f5f5;">
-            <a href="{link}" style="color:#1a3a5c; text-decoration:none; font-size:13px;">{titulo}</a>
+        itens += f"""
+        <tr>
+          <td style="padding:10px 0; border-bottom:1px solid #f0f0f0;">
+            <a href="{link}" style="color:#1a3a5c; text-decoration:none; font-size:14px; font-weight:500;">{titulo}</a>
             {resumo_html}
-        </td></tr>"""
+            <br><span style="color:#bbb; font-size:11px;">{fonte}</span>
+          </td>
+        </tr>"""
+    return itens
+
+
+def gerar_html(data_ref, top_fiis, top_acoes, top_bdrs, cot_etfs, cot_tesouro, noticias_por_tema):
+    secoes_topo = (
+        secao_cotacao("Top 5 FIIs / Fiagros — Maiores Altas", "#1a3a5c", top_fiis)
+        + secao_cotacao("Top 5 Ações — Maiores Altas", "#1a3a5c", top_acoes)
+        + secao_cotacao("Top 5 BDRs — Maiores Altas", "#1a3a5c", top_bdrs)
+        + secao_cotacao("Meus ETFs", "#e67e22", cot_etfs)
+        + secao_cotacao("Tesouro Americano", "#8e44ad", cot_tesouro)
+    )
+
+    secoes_noticias = ""
+    for tema, noticias in noticias_por_tema.items():
+        secoes_noticias += f"""
+      <tr><td style="padding:16px 0 4px;">
+        <h3 style="margin:0 0 4px; font-size:14px; color:#444; border-left:3px solid #7f8c8d; padding-left:9px;">{tema}</h3>
+        <table width="100%" cellpadding="0" cellspacing="0">{render_linhas_noticia(noticias)}</table>
+      </td></tr>"""
 
     return f"""
 <!DOCTYPE html>
@@ -281,7 +248,7 @@ def gerar_html_consolidado(data_ref, noticias_por_tema, noticias_carteira, todas
 <body style="margin:0; padding:0; background:#f5f5f5; font-family:Arial, sans-serif;">
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5; padding:20px 0;">
 <tr><td align="center">
-<table width="620" cellpadding="0" cellspacing="0" style="background:#ffffff; border-radius:8px; overflow:hidden;">
+<table width="640" cellpadding="0" cellspacing="0" style="background:#ffffff; border-radius:8px; overflow:hidden;">
 
   <!-- Header -->
   <tr><td style="background:#1a3a5c; padding:24px 30px;">
@@ -289,59 +256,21 @@ def gerar_html_consolidado(data_ref, noticias_por_tema, noticias_carteira, todas
     <p style="margin:6px 0 0; color:#aac4e0; font-size:13px;">Referência: {data_ref}</p>
   </td></tr>
 
-  <!-- Humor do mercado -->
-  <tr><td style="padding:24px 30px 10px;">
-    <h2 style="margin:0 0 12px; font-size:15px; color:#333; border-left:4px solid #1a3a5c; padding-left:10px;">Humor do Mercado</h2>
-    <table width="100%" cellpadding="0" cellspacing="0">
-      <tr>
-        <td style="font-size:13px; color:#555; padding-bottom:6px;">
-          Sinal predominante: <strong style="color:{humor_cor};">{humor}</strong>
-          &nbsp;({macro_positivos} positivos · {macro_negativos} negativos nas manchetes)
-        </td>
-      </tr>
-      <tr>
-        <td>
-          <table width="100%" cellpadding="0" cellspacing="0" style="border-radius:4px; overflow:hidden; height:10px;">
-            <tr>
-              <td width="{pct_pos}%" style="background:#1a7f3c; height:10px;"></td>
-              <td width="{pct_neg}%" style="background:#c0392b; height:10px;"></td>
-              <td style="background:#e0e0e0; height:10px;"></td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </td></tr>
+  {secoes_topo}
 
-  <!-- Impacto por ativo -->
-  <tr><td style="padding:16px 30px 10px;">
-    <h2 style="margin:0 0 4px; font-size:15px; color:#333; border-left:4px solid #1a3a5c; padding-left:10px;">Impacto por Ativo</h2>
+  <!-- Notícias -->
+  <tr><td style="padding:22px 30px 6px;">
+    <h2 style="margin:0 0 2px; font-size:16px; color:#333;">Notícias do Mercado</h2>
     <table width="100%" cellpadding="0" cellspacing="0">
-      {linhas_ativos}
-    </table>
-  </td></tr>
-
-  <!-- Notícias da carteira -->
-  <tr><td style="padding:16px 30px 10px;">
-    <h2 style="margin:0 0 4px; font-size:15px; color:#333; border-left:4px solid #e67e22; padding-left:10px;">Notícias da Carteira</h2>
-    <table width="100%" cellpadding="0" cellspacing="0">
-      {carteira_itens}
-    </table>
-  </td></tr>
-
-  <!-- Notícias por tema -->
-  <tr><td style="padding:16px 30px 10px;">
-    <h2 style="margin:0 0 4px; font-size:15px; color:#333; border-left:4px solid #7f8c8d; padding-left:10px;">Contexto do Mercado</h2>
-    <table width="100%" cellpadding="0" cellspacing="0">
-      {secoes_html}
+      {secoes_noticias}
     </table>
   </td></tr>
 
   <!-- Aviso -->
-  <tr><td style="padding:10px 30px 16px;">
+  <tr><td style="padding:12px 30px 16px;">
     <p style="margin:0; font-size:11px; color:#aaa; font-style:italic;">
-      Esta análise é gerada automaticamente com base em palavras-chave das manchetes do dia.
-      Não constitui recomendação de investimento. Consulte seu assessor antes de tomar decisões.
+      Cotações via brapi.dev e notícias agregadas automaticamente. Este relatório é informativo
+      e não constitui recomendação de investimento. Consulte seu assessor antes de tomar decisões.
     </p>
   </td></tr>
 
@@ -375,25 +304,27 @@ def main():
     hoje = datetime.date.today()
     ontem = hoje - datetime.timedelta(days=1)
     data_ref = ontem.strftime("%d/%m/%Y")
-    data_hoje = hoje.strftime("%d/%m/%Y")
 
-    print(f"[{data_hoje}] Buscando notícias de {data_ref}...")
+    print(f"[{hoje.strftime('%d/%m/%Y')}] Montando relatório...")
 
+    print("  Cotações: top 5 FIIs, ações e BDRs...")
+    top_fiis = top5_por_tipo("fund")
+    top_acoes = top5_por_tipo("stock")
+    top_bdrs = top5_por_tipo("bdr")
+
+    print("  Cotações: painéis ETFs e Tesouro Americano...")
+    cot_etfs = cotacoes(ETFS)
+    cot_tesouro = cotacoes(TESOURO_AMERICANO)
+
+    print("  Notícias segmentadas...")
     noticias_por_tema = {}
     for tema, feeds in FEEDS.items():
         noticias_por_tema[tema] = buscar_noticias(feeds)
-        print(f"  {tema}: {len(noticias_por_tema[tema])} notícias")
+        print(f"    {tema}: {len(noticias_por_tema[tema])} notícias")
 
-    print("  Carteira de investimentos...")
-    noticias_carteira = buscar_noticias_carteira(CARTEIRA)
-    print(f"  Carteira: {len(noticias_carteira)} notícias")
-
-    todas_noticias = [n for lista in noticias_por_tema.values() for n in lista]
-    impactos = analisar_impacto(todas_noticias)
-
-    html = gerar_html_consolidado(data_ref, noticias_por_tema, noticias_carteira, todas_noticias, impactos)
+    html = gerar_html(data_ref, top_fiis, top_acoes, top_bdrs, cot_etfs, cot_tesouro, noticias_por_tema)
     enviar_email(f"Relatório de Investimentos — {data_ref}", html)
-    print(f"  Relatório consolidado enviado para: {', '.join(EMAIL_DESTINATARIOS)}")
+    print(f"  Relatório enviado para: {', '.join(EMAIL_DESTINATARIOS)}")
 
 
 if __name__ == "__main__":
