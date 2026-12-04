@@ -2,7 +2,8 @@ name: Newsletter Diária
 
 on:
   schedule:
-    - cron: "0 11 * * *"   # 11h UTC = 8h de Brasília
+    - cron: "5 11 * * *"   # 08h de Brasília (11h UTC)
+    - cron: "5 20 * * *"   # 17h de Brasília (20h UTC)
   workflow_dispatch:
 
 jobs:
